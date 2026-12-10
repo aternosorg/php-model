@@ -9,10 +9,12 @@ use Aternos\Model\Query\Generator\SQL;
 use Aternos\Model\Query\Limit;
 use Aternos\Model\Query\SelectField;
 use Aternos\Model\Query\SelectQuery;
+use Aternos\Model\Query\UpdateField;
 use Aternos\Model\Query\UpdateQuery;
 use Aternos\Model\Query\WhereCondition;
 use Aternos\Model\Query\WhereGroup;
 use Aternos\Model\Test\Src\TestModel;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 class SQLTest extends TestCase
@@ -343,5 +345,79 @@ class SQLTest extends TestCase
 
         /** @noinspection SqlWithoutWhere */
         $this->assertEquals("UPDATE `test` SET `text` = 'value'", $this->sql->generate($query));
+    }
+
+    public function testUpdateRelativeAdd()
+    {
+        $query = new UpdateQuery([UpdateField::add("number", 5)], ["id" => "1"]);
+        $query->modelClassName = TestModel::class;
+
+        $this->assertEquals("UPDATE `test` SET `number` = `number` + 5 WHERE (`id` = '1')", $this->sql->generate($query));
+    }
+
+    public function testUpdateRelativeSubtract()
+    {
+        $query = new UpdateQuery([UpdateField::add("number", -5)], ["id" => "1", ["number", ">=", 5]]);
+        $query->modelClassName = TestModel::class;
+
+        $this->assertEquals("UPDATE `test` SET `number` = `number` - 5 WHERE (`id` = '1' AND `number` >= 5)", $this->sql->generate($query));
+    }
+
+    public function testUpdateRelativeFloat()
+    {
+        $query = new UpdateQuery([UpdateField::add("number", -1.5)]);
+        $query->modelClassName = TestModel::class;
+
+        /** @noinspection SqlWithoutWhere */
+        $this->assertEquals("UPDATE `test` SET `number` = `number` - 1.5", $this->sql->generate($query));
+    }
+
+    public function testUpdateRelativeIntMin()
+    {
+        $query = new UpdateQuery([UpdateField::add("number", PHP_INT_MIN)]);
+        $query->modelClassName = TestModel::class;
+
+        /** @noinspection SqlWithoutWhere */
+        $this->assertEquals("UPDATE `test` SET `number` = `number` + " . PHP_INT_MIN, $this->sql->generate($query));
+    }
+
+    public function testUpdateRelativeAndLiteral()
+    {
+        $query = new UpdateQuery(["text" => "value", UpdateField::add("number", 1)]);
+        $query->modelClassName = TestModel::class;
+
+        /** @noinspection SqlWithoutWhere */
+        $this->assertEquals("UPDATE `test` SET `text` = 'value', `number` = `number` + 1", $this->sql->generate($query));
+    }
+
+    public function testUpdateLiteralNumberIsNotRelative()
+    {
+        $field = new UpdateField("number", 5);
+        $this->assertFalse($field->isRelative());
+        $this->assertTrue(UpdateField::add("number", 5)->isRelative());
+    }
+
+    public function testUpdateRelativeRejectsNonFinite()
+    {
+        $this->expectException(InvalidArgumentException::class);
+        UpdateField::add("number", INF);
+    }
+
+    public function testUpdateRelativeSetValueRejectsString()
+    {
+        $field = UpdateField::add("number", 1);
+        $this->expectException(InvalidArgumentException::class);
+        $field->setValue("1; DROP TABLE test");
+    }
+
+    public function testUpdateRelativeGenerateRejectsString()
+    {
+        $field = UpdateField::add("number", 1);
+        $field->value = "`id`";
+        $query = new UpdateQuery([$field]);
+        $query->modelClassName = TestModel::class;
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->sql->generate($query);
     }
 }
