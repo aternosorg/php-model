@@ -259,7 +259,21 @@ User::query(new \Aternos\Model\Query\UpdateQuery(
         new \Aternos\Model\Query\WhereCondition("username", "username")
     ])
 ));
+
+// add to the current value instead of replacing it, generates `stock` = `stock` - 1
+// relative fields only accept numbers
+Product::update([\Aternos\Model\Query\UpdateField::add("stock", -1)], ["id" => $id]);
+
+// conditional update: only changes the row if enough stock is left
+$amount = 5;
+$result = Product::update(
+    [\Aternos\Model\Query\UpdateField::add("stock", -$amount)],
+    ["id" => $id, ["stock", ">=", $amount]]
+);
+$updated = $result->getAffectedRows() === 1;
 ```
+
+MySQL/MariaDB count changed rows, not matched rows, so an update that adds 0 reports 0 affected rows.
 
 #### Transactions
 Drivers implementing [`TransactionalInterface`](src/Driver/Features/TransactionalInterface.php)

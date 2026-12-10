@@ -16,6 +16,7 @@ use Aternos\Model\Query\MinField;
 use Aternos\Model\Query\SelectField;
 use Aternos\Model\Query\SelectQuery;
 use Aternos\Model\Query\SumField;
+use Aternos\Model\Query\UpdateField;
 use Aternos\Model\Driver\Features\TransactionalInterface;
 use Aternos\Model\Query\WhereCondition;
 use Aternos\Model\Query\WhereGroup;
@@ -775,6 +776,39 @@ class TestDriverTest extends TestCase
 
         $item->save();
         $this->assertSame($item, ModelRegistry::getInstance()->get(TestModel::class, $item->id));
+    }
+
+    public function testUpdateRelative(): void
+    {
+        TestModel::disableRegistry();
+        $result = TestModel::update([UpdateField::add("number", 10)], ["id" => "3D"]);
+        $this->assertEquals(1, $result->getAffectedRows());
+        $this->assertEquals(13, TestModel::get("3D")->number);
+
+        TestModel::update([UpdateField::add("number", -4)], ["id" => "3D"]);
+        $this->assertEquals(9, TestModel::get("3D")->number);
+    }
+
+    public function testUpdateRelativeNullStaysNull(): void
+    {
+        TestModel::disableRegistry();
+        TestModel::addTestEntry(["id" => "null", "text" => "X", "number" => null]);
+        TestModel::update([UpdateField::add("number", 1)], ["id" => "null"]);
+        $this->assertNull(TestModel::get("null")->number);
+    }
+
+    public function testUpdateRelativeWithCondition(): void
+    {
+        TestModel::disableRegistry();
+        $subtract = fn(int $amount) => TestModel::update(
+            [UpdateField::add("number", -$amount)],
+            ["id" => "5F", ["number", ">=", $amount]]
+        )->getAffectedRows();
+
+        $this->assertEquals(1, $subtract(3));
+        $this->assertEquals(2, TestModel::get("5F")->number);
+        $this->assertEquals(0, $subtract(3));
+        $this->assertEquals(2, TestModel::get("5F")->number);
     }
 
     public function testTransactionCommits(): void
