@@ -17,10 +17,13 @@ use Aternos\Model\Query\SelectField;
 use Aternos\Model\Query\SelectQuery;
 use Aternos\Model\Query\SumField;
 use Aternos\Model\Query\UpdateField;
+use Aternos\Model\Driver\Features\TransactionalInterface;
 use Aternos\Model\Query\WhereCondition;
 use Aternos\Model\Query\WhereGroup;
 use Aternos\Model\Test\Src\TestModel;
+use LogicException;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 class TestDriverTest extends TestCase
 {
@@ -806,6 +809,53 @@ class TestDriverTest extends TestCase
         $this->assertEquals(2, TestModel::get("5F")->number);
         $this->assertEquals(0, $subtract(3));
         $this->assertEquals(2, TestModel::get("5F")->number);
+    }
+
+    public function testTransactionCommits(): void
+    {
+        TestModel::disableRegistry();
+        $result = TestModel::transaction(function (TransactionalInterface $driver) {
+            $this->assertTrue($driver->inTransaction());
+            TestModel::update(["text" => "Z"], ["id" => "1B"]);
+            return "done";
+        });
+
+        $this->assertEquals("done", $result);
+        $this->assertEquals("Z", TestModel::get("1B")->text);
+    }
+
+    public function testTransactionRollsBack(): void
+    {
+        TestModel::disableRegistry();
+        $driver = DriverRegistry::getInstance()->getDriver(TestDriver::ID);
+        try {
+            TestModel::transaction(function () {
+                TestModel::update(["number" => 101], ["id" => "1B"]);
+                $model = TestModel::get("2C");
+                $model->text = "changed";
+                $model->save();
+                $model = new TestModel();
+                $model->id = "new";
+                $model->save();
+                TestModel::query(new DeleteQuery(["id" => "3D"]));
+                throw new RuntimeException("fail");
+            });
+            $this->fail("The transaction did not throw.");
+        } catch (RuntimeException $e) {
+            $this->assertEquals("fail", $e->getMessage());
+        }
+
+        $this->assertFalse($driver->inTransaction());
+        $this->assertEquals(1, TestModel::get("1B")->number);
+        $this->assertEquals("C", TestModel::get("2C")->text);
+        $this->assertNull(TestModel::get("new"));
+        $this->assertNotNull(TestModel::get("3D"));
+    }
+
+    public function testTransactionCannotBeNested(): void
+    {
+        $this->expectException(LogicException::class);
+        TestModel::transaction(fn() => TestModel::transaction(fn() => null));
     }
 
     protected function tearDown(): void

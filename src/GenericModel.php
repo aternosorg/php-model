@@ -14,6 +14,7 @@ use Aternos\Model\Driver\Features\SavableInterface;
 use Aternos\Model\Driver\Features\SearchableInterface;
 use Aternos\Model\Driver\Features\SearchCountableInterface;
 use Aternos\Model\Driver\Features\SelectQueryableInterface;
+use Aternos\Model\Driver\Features\TransactionalInterface;
 use Aternos\Model\Driver\Features\UpdateQueryableInterface;
 use Aternos\Model\Driver\Mysqli\Mysqli;
 use Aternos\Model\Driver\Redis\Redis;
@@ -33,6 +34,9 @@ use Aternos\Model\Query\WhereGroup;
 use Aternos\Model\Search\Search;
 use Aternos\Model\Search\SearchResult;
 use BadMethodCallException;
+use Closure;
+use LogicException;
+use Throwable;
 
 /**
  * Class GenericModel
@@ -186,6 +190,22 @@ abstract class GenericModel extends BaseModel
         $drivers = [];
         foreach (static::$saveDrivers ?? array_reverse(static::$drivers) as $driver) {
             if (static::getDriverRegistry()->isDriverInstanceOf($driver, UpdateQueryableInterface::class)) {
+                $drivers[] = $driver;
+            }
+        }
+        return $drivers;
+    }
+
+    /**
+     * Get all transactional drivers from static::$saveDrivers or static::$drivers
+     *
+     * @return string[]
+     */
+    protected static function getTransactionalDrivers(): array
+    {
+        $drivers = [];
+        foreach (static::$saveDrivers ?? array_reverse(static::$drivers) as $driver) {
+            if (static::getDriverRegistry()->isDriverInstanceOf($driver, TransactionalInterface::class)) {
                 $drivers[] = $driver;
             }
         }
@@ -589,6 +609,33 @@ abstract class GenericModel extends BaseModel
                                   null|array|int|Limit                 $limit = null): QueryResult
     {
         return static::query(new UpdateQuery($fields, $where, $order, $limit));
+    }
+
+    /**
+     * Run the callback in a transaction of the first transactional driver of this model
+     *
+     * Only the writes to that driver are part of the transaction. Other drivers
+     * (e.g. caches) and the model registry are not rolled back, so the callback
+     * should only write with queries (update/delete) to models stored by that driver.
+     * See TransactionalInterface::transaction() for details.
+     *
+     * @template T
+     * @param Closure(TransactionalInterface): T $callback receives the driver
+     * @return T the return value of the callback
+     * @throws BadMethodCallException if the model has no transactional driver
+     * @throws LogicException if a transaction is already running
+     * @throws Throwable anything the callback throws
+     */
+    public static function transaction(Closure $callback): mixed
+    {
+        $drivers = static::getTransactionalDrivers();
+        if (count($drivers) === 0) {
+            throw new BadMethodCallException("You can't run a transaction if no transactional driver is available.");
+        }
+
+        /** @var TransactionalInterface $driver */
+        $driver = static::getDriverRegistry()->getDriver($drivers[0]);
+        return $driver->transaction($callback);
     }
 
     /**

@@ -275,6 +275,38 @@ $updated = $result->getAffectedRows() === 1;
 
 MySQL/MariaDB count changed rows, not matched rows, so an update that adds 0 reports 0 affected rows.
 
+#### Transactions
+Drivers implementing [`TransactionalInterface`](src/Driver/Features/TransactionalInterface.php)
+(currently Mysqli and the test driver) can run a callback in a transaction. It is committed when the callback
+returns and rolled back when it throws, and the exception is thrown again.
+
+```php
+<?php
+
+$orderId = Order::transaction(function () use ($productId) {
+    $result = Product::update(["status" => "sold"], ["id" => $productId, "status" => "available"]);
+    if ($result->getAffectedRows() !== 1) {
+        throw new ProductNotAvailableException();
+    }
+    $order = new Order();
+    $order->product = $productId;
+    $order->save();
+    return $order->id;
+});
+```
+
+`GenericModel::transaction()` uses the first transactional driver of the model, you can also call
+`transaction()` on the driver directly.
+
+* **Retries:** after a deadlock the Mysqli driver runs the whole callback again (up to 3 times), because the database
+  has already rolled back the whole transaction. The callback should therefore only write to that database and
+  do anything else (caches, messages, ...) after the transaction returns. Other drivers of the model (e.g. a Redis
+  cache) and the model registry are not part of the transaction and are not rolled back.
+* **Lost connections:** outside a transaction the Mysqli driver reconnects and retries a statement. Inside a transaction
+  a lost connection throws a `MysqliConnectionException` instead, because a reconnect would silently lose the
+  transaction.
+* **No nesting:** starting a transaction inside a transaction throws a `LogicException`.
+
 #### Delete
 ```php
 <?php
