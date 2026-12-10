@@ -236,7 +236,12 @@ class SQL implements QueryGeneratorInterface
                 }
 
             } else if ($field instanceof UpdateField) {
-                $fieldStrings[] = $this->columnEnclosure . $field->key . $this->columnEnclosure . " = " . $this->generateValue($field->value);
+                $column = $this->columnEnclosure . $field->key . $this->columnEnclosure;
+                if ($field->isRelative()) {
+                    $fieldStrings[] = $column . " = " . $column . $this->generateRelativeValue($field->value);
+                } else {
+                    $fieldStrings[] = $column . " = " . $this->generateValue($field->value);
+                }
             }
         }
 
@@ -259,6 +264,22 @@ class SQL implements QueryGeneratorInterface
         }
 
         return " GROUP BY " . implode(", ", $groupFieldStrings);
+    }
+
+    /**
+     * Generate the operator and number added to a column by a relative update field
+     *
+     * @param mixed $value
+     * @return string
+     */
+    protected function generateRelativeValue(mixed $value): string
+    {
+        UpdateField::validateRelativeValue($value);
+
+        if ($value < 0 && $value !== PHP_INT_MIN) {
+            return " - " . -$value;
+        }
+        return " + " . $value;
     }
 
     /**

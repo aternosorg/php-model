@@ -120,6 +120,13 @@ class TestTableEntry implements ArrayAccess
     public function update(array $updates): static
     {
         foreach ($updates as $update) {
+            if ($update->isRelative()) {
+                UpdateField::validateRelativeValue($update->value);
+                $current = $this->data[$update->key] ?? null;
+                // like SQL, adding to NULL stays NULL
+                $this->data[$update->key] = $current === null ? null : $current + $update->value;
+                continue;
+            }
             $this->data[$update->key] = $update->value;
         }
         return $this;
