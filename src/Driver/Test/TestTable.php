@@ -29,6 +29,13 @@ class TestTable
     {
     }
 
+    public function __clone(): void
+    {
+        foreach ($this->entries as $key => $entry) {
+            $this->entries[$key] = clone $entry;
+        }
+    }
+
     /**
      * @param array $entries
      * @return $this

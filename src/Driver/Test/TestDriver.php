@@ -5,12 +5,16 @@ namespace Aternos\Model\Driver\Test;
 use Aternos\Model\Driver\Driver;
 use Aternos\Model\Driver\Features\CRUDAbleInterface;
 use Aternos\Model\Driver\Features\CRUDQueryableInterface;
+use Aternos\Model\Driver\Features\TransactionalInterface;
 use Aternos\Model\ModelInterface;
 use Aternos\Model\ModelRegistry;
 use Aternos\Model\Query\Query;
 use Aternos\Model\Query\QueryResult;
+use Closure;
+use LogicException;
+use Throwable;
 
-class TestDriver extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
+class TestDriver extends Driver implements CRUDAbleInterface, CRUDQueryableInterface, TransactionalInterface
 {
     public const string ID = "test";
     protected string $id = self::ID;
@@ -19,6 +23,11 @@ class TestDriver extends Driver implements CRUDAbleInterface, CRUDQueryableInter
      * @var TestTable[]
      */
     protected array $tables = [];
+
+    /**
+     * @var bool
+     */
+    protected bool $inTransaction = false;
 
     /**
      * @param array $tables
@@ -147,5 +156,47 @@ class TestDriver extends Driver implements CRUDAbleInterface, CRUDQueryableInter
     {
         $table = $this->getTable($query->modelClassName::getName());
         return $table->query($query);
+    }
+
+    /**
+     * Run the callback in a transaction
+     *
+     * The tables are restored to their state before the transaction if the callback throws.
+     * The model registry is not restored.
+     *
+     * @template T
+     * @param Closure($this): T $callback receives the driver
+     * @return T the return value of the callback
+     * @throws LogicException if a transaction is already running
+     * @throws Throwable anything the callback throws
+     */
+    public function transaction(Closure $callback): mixed
+    {
+        if ($this->inTransaction) {
+            throw new LogicException("A transaction is already running, transactions can't be nested.");
+        }
+
+        $snapshot = [];
+        foreach ($this->tables as $name => $table) {
+            $snapshot[$name] = clone $table;
+        }
+
+        $this->inTransaction = true;
+        try {
+            return $callback($this);
+        } catch (Throwable $e) {
+            $this->tables = $snapshot;
+            throw $e;
+        } finally {
+            $this->inTransaction = false;
+        }
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function inTransaction(): bool
+    {
+        return $this->inTransaction;
     }
 }

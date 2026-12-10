@@ -5,14 +5,18 @@ namespace Aternos\Model\Driver\Mysqli;
 use Aternos\Model\{Driver\Driver,
     Driver\Features\CRUDAbleInterface,
     Driver\Features\CRUDQueryableInterface,
+    Driver\Features\TransactionalInterface,
     ModelInterface,
     Query\DeleteQuery,
     Query\Generator\SQL,
     Query\Query,
     Query\QueryResult,
     Query\UpdateQuery};
+use Closure;
+use LogicException;
 use mysqli_result;
 use mysqli_sql_exception;
+use Throwable;
 
 /**
  * Class Mysqli
@@ -24,12 +28,15 @@ use mysqli_sql_exception;
  *
  * @package Aternos\Model\Driver
  */
-class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
+class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface, TransactionalInterface
 {
     public const string ID = "mysqli";
 
     /** @var int[] */
     protected const array CONNECTION_ERROR_CODES = [2006, 2013];
+
+    /** @var int[] */
+    protected const array DEADLOCK_ERROR_CODES = [1213];
 
     protected string $id = self::ID;
 
@@ -79,6 +86,13 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
      * @var \mysqli|null
      */
     protected ?\mysqli $connection = null;
+
+    /**
+     * Whether a transaction is currently running
+     *
+     * @var bool
+     */
+    protected bool $inTransaction = false;
 
     /**
      * Mysqli constructor.
@@ -131,8 +145,49 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
     {
         return new RetryCollection([
             new RetryGroup(static::CONNECTION_ERROR_CODES, 1), // connection
-            new RetryGroup([1213], 3) // deadlock
+            new RetryGroup(static::DEADLOCK_ERROR_CODES, 3) // deadlock
         ]);
+    }
+
+    /**
+     * Retries of statements, none inside a transaction
+     *
+     * Inside a transaction, a reconnect would silently lose the transaction
+     * and a deadlock has already rolled back the whole transaction, so
+     * retrying a single statement would commit only half of the work.
+     *
+     * @return RetryCollection
+     */
+    protected function getStatementRetryCollection(): RetryCollection
+    {
+        if ($this->inTransaction) {
+            return new RetryCollection();
+        }
+        return $this->getRetryCollection();
+    }
+
+    /**
+     * Retries of a whole transaction
+     *
+     * @return RetryCollection
+     */
+    protected function getTransactionRetryCollection(): RetryCollection
+    {
+        return new RetryCollection([
+            new RetryGroup(static::DEADLOCK_ERROR_CODES, 3)
+        ]);
+    }
+
+    /**
+     * @param mysqli_sql_exception $exception
+     * @return MysqliException
+     */
+    protected function createException(mysqli_sql_exception $exception): MysqliException
+    {
+        if (in_array($exception->getCode(), static::CONNECTION_ERROR_CODES, true)) {
+            return MysqliConnectionException::fromException($exception);
+        }
+        return MysqliException::fromException($exception);
     }
 
     /**
@@ -146,7 +201,7 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
     protected function rawQuery(string $query): mysqli_result|true
     {
         $this->connect();
-        $retries = $this->getRetryCollection();
+        $retries = $this->getStatementRetryCollection();
         while (true) {
             try {
                 return $this->connection->query($query);
@@ -159,7 +214,7 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
                     continue;
                 }
 
-                throw MysqliException::fromException($e);
+                throw $this->createException($e);
             }
         }
     }
@@ -173,7 +228,7 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
     protected function escape(string $data): string
     {
         $this->connect();
-        $retries = $this->getRetryCollection();
+        $retries = $this->getStatementRetryCollection();
         while (true) {
             try {
                 return $this->connection->real_escape_string($data);
@@ -186,7 +241,7 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
                     continue;
                 }
 
-                throw MysqliException::fromException($e);
+                throw $this->createException($e);
             }
         }
     }
@@ -198,6 +253,103 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
     protected function handleRetriedException(mysqli_sql_exception $exception): void
     {
         // can be used to log retried exceptions
+    }
+
+    /**
+     * Run the callback in a transaction
+     *
+     * Begins a transaction, runs the callback and commits. If the callback or the
+     * commit throws, the transaction is rolled back and the exception is thrown again.
+     * After a deadlock, the whole callback runs again (up to 3 times), because MariaDB
+     * has already rolled back the whole transaction. A lost connection inside the
+     * transaction throws a MysqliConnectionException instead of reconnecting.
+     *
+     * The callback can run more than once, so it should only write to this database
+     * and do anything else (caches, messages, ...) after the transaction returns.
+     *
+     * @template T
+     * @param Closure($this): T $callback receives the driver
+     * @return T the return value of the callback
+     * @throws LogicException if a transaction is already running
+     * @throws MysqliConnectionException if connecting to the mysql database fails
+     * @throws MysqliException if a mysql error occurs while executing the query
+     * @throws Throwable anything the callback throws
+     */
+    public function transaction(Closure $callback): mixed
+    {
+        if ($this->inTransaction) {
+            throw new LogicException("A transaction is already running, transactions can't be nested.");
+        }
+
+        $retries = $this->getTransactionRetryCollection();
+        while (true) {
+            // outside the transaction flag, so a lost connection can still be retried
+            $this->beginTransaction();
+            $this->inTransaction = true;
+            try {
+                $result = $callback($this);
+                $this->commitTransaction();
+                return $result;
+            } catch (Throwable $e) {
+                $this->rollbackTransaction();
+                if ($e instanceof MysqliException && !$e instanceof MysqliConnectionException
+                    && $retries->canRetry($e->getCode())) {
+                    $previous = $e->getPrevious();
+                    if ($previous instanceof mysqli_sql_exception) {
+                        $this->handleRetriedException($previous);
+                    }
+                    continue;
+                }
+                throw $e;
+            } finally {
+                $this->inTransaction = false;
+            }
+        }
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function inTransaction(): bool
+    {
+        return $this->inTransaction;
+    }
+
+    /**
+     * @return void
+     * @throws MysqliConnectionException if connecting to the mysql database fails
+     * @throws MysqliException if a mysql error occurs while executing the query
+     */
+    protected function beginTransaction(): void
+    {
+        $this->rawQuery("START TRANSACTION");
+    }
+
+    /**
+     * @return void
+     * @throws MysqliConnectionException if the connection was lost
+     * @throws MysqliException if a mysql error occurs while executing the query
+     */
+    protected function commitTransaction(): void
+    {
+        $this->rawQuery("COMMIT");
+    }
+
+    /**
+     * Roll back the transaction, never throws
+     *
+     * If the rollback fails, the connection is dropped, which makes the
+     * server roll back the transaction, and the next query reconnects.
+     *
+     * @return void
+     */
+    protected function rollbackTransaction(): void
+    {
+        try {
+            $this->rawQuery("ROLLBACK");
+        } catch (Throwable) {
+            $this->connection = null;
+        }
     }
 
     /**
