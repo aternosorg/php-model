@@ -125,11 +125,13 @@ class SQL implements QueryGeneratorInterface
             $where = $query->getWhere();
         }
         if ($where instanceof WhereCondition) {
+            // NULL can't be compared with = or !=, but the condition must stay unchanged for other drivers
+            $operator = $where->operator;
             if ($where->value === null) {
-                if ($where->operator === "=") {
-                    $where->operator = "IS";
-                } elseif ($where->operator === "!=") {
-                    $where->operator = "IS NOT";
+                if ($operator === "=") {
+                    $operator = "IS";
+                } elseif ($operator === "!=") {
+                    $operator = "IS NOT";
                 }
             }
 
@@ -143,7 +145,7 @@ class SQL implements QueryGeneratorInterface
                 $field = $this->columnEnclosure . $field . $this->columnEnclosure;
             }
 
-            return $field . " " . $where->operator . " " . $value;
+            return $field . " " . $operator . " " . $value;
         } elseif ($where instanceof WhereGroup) {
             $conjunction = match ($where->conjunction) {
                 Conjunction::AND => " AND ",

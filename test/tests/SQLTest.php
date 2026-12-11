@@ -104,6 +104,19 @@ class SQLTest extends TestCase
         $this->assertEquals("SELECT * FROM `test` WHERE (`text` IS NOT NULL)", $this->sql->generate($query));
     }
 
+    public function testWhereConditionNullKeepsOperator()
+    {
+        $equals = new WhereCondition('text', null);
+        $notEquals = new WhereCondition('number', null, '!=');
+        $query = new SelectQuery(new WhereGroup([$equals, $notEquals]));
+        $query->modelClassName = TestModel::class;
+
+        $this->sql->generate($query);
+
+        $this->assertEquals("=", $equals->operator);
+        $this->assertEquals("!=", $notEquals->operator);
+    }
+
     public function testSelectWhereConditionIN()
     {
         $query = new SelectQuery(
