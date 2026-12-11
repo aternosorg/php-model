@@ -20,6 +20,9 @@ use Aternos\Model\Query\UpdateField;
 use Aternos\Model\Driver\Features\TransactionalInterface;
 use Aternos\Model\Query\WhereCondition;
 use Aternos\Model\Query\WhereGroup;
+use Aternos\Model\Test\Src\FailingDriver;
+use Aternos\Model\Test\Src\FailingTestModel;
+use Aternos\Model\Test\Src\FakeDriverException;
 use Aternos\Model\Test\Src\TestModel;
 use LogicException;
 use PHPUnit\Framework\TestCase;
@@ -67,14 +70,30 @@ class TestDriverTest extends TestCase
     public function testDelete(): void
     {
         $model = TestModel::get("1B");
-        $this->assertTrue($model->delete());
+        $this->assertSame($model, $model->delete());
         $this->assertNull(TestModel::get("1B"));
     }
 
-    public function testDeleteNull(): void
+    public function testDeleteMissingModel(): void
+    {
+        $model = new TestModel("DOES_NOT_EXIST");
+        $this->assertSame($model, $model->delete());
+    }
+
+    public function testDeleteWithoutId(): void
     {
         $model = new TestModel();
-        $this->assertFalse($model->delete());
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage("Can't delete a model of 'test' without an id.");
+        $model->delete();
+    }
+
+    public function testDeleteThrowsDriverException(): void
+    {
+        DriverRegistry::getInstance()->registerDriver(new FailingDriver());
+        $model = new FailingTestModel("1");
+        $this->expectException(FakeDriverException::class);
+        $model->delete();
     }
 
     public function testSaveNew(): void
@@ -83,18 +102,33 @@ class TestDriverTest extends TestCase
         $model->id = "10K";
         $model->text = "K";
         $model->number = 10;
-        $this->assertTrue($model->save());
+        $this->assertSame($model, $model->save());
         $getModel = TestModel::get("10K");
         $this->assertEquals("10K", $getModel->id);
         $this->assertEquals("K", $getModel->text);
         $this->assertEquals(10, $getModel->number);
     }
 
+    public function testSaveThrowsDriverException(): void
+    {
+        DriverRegistry::getInstance()->registerDriver(new FailingDriver());
+        DriverRegistry::getInstance()->getTestDriver()->clearEntries(FailingTestModel::getName());
+        $model = new FailingTestModel("1");
+        try {
+            $model->save();
+            $this->fail("save() should throw the exception of the failing driver.");
+        } catch (FakeDriverException) {
+        }
+
+        // the test driver is saved to first and keeps the model
+        $this->assertNotNull(FailingTestModel::get("1"));
+    }
+
     public function testSaveExisting(): void
     {
         $model = TestModel::get("1B");
         $model->text = "Z";
-        $this->assertTrue($model->save());
+        $this->assertSame($model, $model->save());
         $getModel = TestModel::get("1B");
         $this->assertEquals("1B", $getModel->id);
         $this->assertEquals("Z", $getModel->text);

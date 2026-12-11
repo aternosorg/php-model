@@ -2,6 +2,7 @@
 
 namespace Aternos\Model\Driver\Features;
 
+use Aternos\Model\ModelException;
 use Aternos\Model\ModelInterface;
 
 /**
@@ -15,7 +16,8 @@ interface SavableInterface extends DriverFeatureInterface
      * Save the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
+     * @throws ModelException if the model could not be saved
      */
-    public function save(ModelInterface $model): bool;
+    public function save(ModelInterface $model): void;
 }

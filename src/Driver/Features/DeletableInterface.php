@@ -2,6 +2,7 @@
 
 namespace Aternos\Model\Driver\Features;
 
+use Aternos\Model\ModelException;
 use Aternos\Model\ModelInterface;
 
 /**
@@ -14,8 +15,11 @@ interface DeletableInterface
     /**
      * Delete the model
      *
+     * Deleting a model that doesn't exist in the driver is not an error.
+     *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
+     * @throws ModelException if the model could not be deleted
      */
-    public function delete(ModelInterface $model): bool;
+    public function delete(ModelInterface $model): void;
 }
