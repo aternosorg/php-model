@@ -90,6 +90,17 @@ class TestDriverTest extends TestCase
         $this->assertEquals(10, $getModel->number);
     }
 
+    public function testSaveGeneratesId(): void
+    {
+        $model = new TestModel();
+        $model->text = "generated";
+        $this->assertTrue($model->save());
+
+        // e.g. "a8Kz0QpL3mNx7RtY"
+        $this->assertMatchesRegularExpression('/^[0-9a-zA-Z]{16}$/', $model->getId());
+        $this->assertSame($model, TestModel::get($model->getId()));
+    }
+
     public function testSaveExisting(): void
     {
         $model = TestModel::get("1B");
