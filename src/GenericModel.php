@@ -767,6 +767,7 @@ abstract class GenericModel extends BaseModel
             try {
                 $result = $driver->search($search);
                 $lastException = null;
+                break;
             } catch (ModelException $e) {
                 $lastException = $e;
             }
@@ -813,6 +814,7 @@ abstract class GenericModel extends BaseModel
             try {
                 $result = $driver->searchCount($search);
                 $lastException = null;
+                break;
             } catch (ModelException $e) {
                 $lastException = $e;
             }
