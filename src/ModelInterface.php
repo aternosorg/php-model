@@ -75,16 +75,18 @@ interface ModelInterface
     /**
      * Save a model
      *
-     * @return bool
+     * @return $this
+     * @throws ModelException if the model could not be saved
      */
-    public function save(): bool;
+    public function save(): static;
 
     /**
      * Delete a model
      *
-     * @return bool
+     * @return $this
+     * @throws ModelException if the model could not be deleted
      */
-    public function delete(): bool;
+    public function delete(): static;
 
     /**
      * Get a field value, even if it's not part of the defined model

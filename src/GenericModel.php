@@ -672,10 +672,13 @@ abstract class GenericModel extends BaseModel
     /**
      * Save the model changes
      *
+     * Saves to all savable drivers in order and stops at the first driver that fails.
+     *
      * @param bool $saveToRegistry save the model to the registry (if enabled)
-     * @return bool
+     * @return $this
+     * @throws ModelException if a driver could not save the model
      */
-    public function save(bool $saveToRegistry = true): bool
+    public function save(bool $saveToRegistry = true): static
     {
         // new model, generate id and save in registry
         if (!$this->getId()) {
@@ -687,30 +690,34 @@ abstract class GenericModel extends BaseModel
         }
 
         foreach (static::getSavableDrivers() as $savableDriver) {
+            /** @var SavableInterface $driver */
             $driver = static::getDriverRegistry()->getDriver($savableDriver);
-            if (!$driver->save($this)) {
-                return false;
-            }
+            $driver->save($this);
         }
 
-        return true;
+        return $this;
     }
 
     /**
      * Delete the model
      *
-     * @return bool
+     * Deletes from all deletable drivers in order and stops at the first driver that fails.
+     * Deleting a model that doesn't exist is not an error.
+     *
+     * @return $this
+     * @throws LogicException if the model has no id
+     * @throws ModelException if a driver could not delete the model
      */
-    public function delete(): bool
+    public function delete(): static
     {
-        $success = true;
+        if ($this->getId() === null) {
+            throw new LogicException("Can't delete a model of '" . static::getName() . "' without an id.");
+        }
 
         foreach (static::getDeletableDrivers() as $deletableDriver) {
             /** @var DeletableInterface $driver */
             $driver = static::getDriverRegistry()->getDriver($deletableDriver);
-            if (!$driver->delete($this)) {
-                $success = false;
-            }
+            $driver->delete($this);
         }
 
         // delete in registry
@@ -718,7 +725,7 @@ abstract class GenericModel extends BaseModel
             ModelRegistry::getInstance()->delete($this);
         }
 
-        return $success;
+        return $this;
     }
 
     /**

@@ -128,19 +128,18 @@ class OpenSearch extends Driver implements CRUDAbleInterface, SearchableInterfac
      * Save the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      * @throws HttpErrorResponseException If the response status code is not 2xx
      * @throws HttpTransportException If an error happens while the http client processes the request
      * @throws SerializeException If an error happens during (de-)serialization
      */
-    public function save(ModelInterface $model): bool
+    public function save(ModelInterface $model): void
     {
         $this->request(
             "PUT",
             $this->buildUrl($model::getName(), "_doc", $model->getId()),
             get_object_vars($model)
         );
-        return true;
     }
 
     /**
@@ -180,12 +179,12 @@ class OpenSearch extends Driver implements CRUDAbleInterface, SearchableInterfac
      * Delete the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      * @throws HttpErrorResponseException If the response status code is not 2xx
      * @throws HttpTransportException If an error happens while the http client processes the request
      * @throws SerializeException If an error happens during (de-)serialization
      */
-    public function delete(ModelInterface $model): bool
+    public function delete(ModelInterface $model): void
     {
         try {
             $this->request(
@@ -197,8 +196,6 @@ class OpenSearch extends Driver implements CRUDAbleInterface, SearchableInterfac
                 throw $e;
             }
         }
-
-        return true;
     }
 
     /**

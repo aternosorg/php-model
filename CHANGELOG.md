@@ -1,5 +1,33 @@
 # Changelog
 
+## [6.0.0] (unreleased)
+
+### Main breaking changes
+#### save() and delete() throw instead of returning false
+`ModelInterface::save()` and `ModelInterface::delete()` now return the model itself instead of a `bool`.
+Errors are reported with the `ModelException` of the failing driver, which the drivers already threw before.
+`save()` stops at the first driver that fails, as before.
+`delete()` now also stops at the first driver that fails. Before, a driver returning `false` did not stop the following drivers.
+Deleting a model that doesn't exist is no longer an error in any driver (the `TestDriver` returned `false` before).
+Deleting a model without an id throws a `LogicException`.
+```php
+if (!$model->save()) {
+    // handle error
+}
+```
+has to be changed to
+```php
+try {
+    $model->save();
+} catch (\Aternos\Model\ModelException $e) {
+    // handle error
+}
+```
+
+#### Driver interfaces
+Custom drivers have to change the return type of `SavableInterface::save()` and `DeletableInterface::delete()`
+from `bool` to `void` and throw a `ModelException` on errors instead of returning `false`.
+
 ## [3.0.0]
 
 ### Main breaking changes

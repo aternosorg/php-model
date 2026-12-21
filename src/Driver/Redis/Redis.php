@@ -104,13 +104,13 @@ class Redis extends Driver implements CRUDAbleInterface, CacheableInterface
      * Save the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      * @throws RedisModelException
      */
-    public function save(ModelInterface $model): bool
+    public function save(ModelInterface $model): void
     {
         if (!$model->getCacheTime()) {
-            return true;
+            return;
         }
 
         $this->connect();
@@ -122,7 +122,6 @@ class Redis extends Driver implements CRUDAbleInterface, CacheableInterface
         } catch (RedisException $e) {
             throw RedisConnectionException::fromException($e);
         }
-        return true;
     }
 
     /**
@@ -168,13 +167,13 @@ class Redis extends Driver implements CRUDAbleInterface, CacheableInterface
      * Delete the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      * @throws RedisModelException
      */
-    public function delete(ModelInterface $model): bool
+    public function delete(ModelInterface $model): void
     {
         if (!$model->getCacheTime()) {
-            return true;
+            return;
         }
 
         $this->connect();
@@ -186,7 +185,6 @@ class Redis extends Driver implements CRUDAbleInterface, CacheableInterface
         } catch (RedisException $e) {
             throw RedisConnectionException::fromException($e);
         }
-        return true;
     }
 
     /**

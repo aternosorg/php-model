@@ -356,11 +356,11 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
      * Save the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      * @throws MysqliConnectionException if connecting to the mysql database fails
      * @throws MysqliException if a mysql error occurs while executing the query
      */
-    public function save(ModelInterface $model): bool
+    public function save(ModelInterface $model): void
     {
         $this->connect();
 
@@ -393,8 +393,6 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
 
         $query = "INSERT INTO `" . $table . "` (" . implode(",", $columns) . ") VALUES (" . implode(",", $values) . ") ON DUPLICATE KEY UPDATE " . implode(",", $updates);
         $this->rawQuery($query);
-
-        return true;
     }
 
     /**
@@ -430,11 +428,11 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
      * Delete the model
      *
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      * @throws MysqliConnectionException if connecting to the mysql database fails
      * @throws MysqliException if a mysql error occurs while executing the query
      */
-    public function delete(ModelInterface $model): bool
+    public function delete(ModelInterface $model): void
     {
         $this->connect();
         $table = $model::getName();
@@ -442,8 +440,6 @@ class Mysqli extends Driver implements CRUDAbleInterface, CRUDQueryableInterface
         $id = $this->escape($model->getId());
         $query = "DELETE FROM `" . $table . "` WHERE `" . $model->getIdField() . "` = '" . $id . "'";
         $this->rawQuery($query);
-
-        return true;
     }
 
     /**

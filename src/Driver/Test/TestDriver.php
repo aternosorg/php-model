@@ -101,17 +101,16 @@ class TestDriver extends Driver implements CRUDAbleInterface, CRUDQueryableInter
 
     /**
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      */
-    public function delete(ModelInterface $model): bool
+    public function delete(ModelInterface $model): void
     {
         $table = $this->getTable($model::getName());
         $entry = $table->getById($model->getId(), $model::getIdField());
         if (!$entry) {
-            return false;
+            return;
         }
         $table->deleteEntry($entry);
-        return true;
     }
 
     /**
@@ -134,18 +133,17 @@ class TestDriver extends Driver implements CRUDAbleInterface, CRUDQueryableInter
 
     /**
      * @param ModelInterface $model
-     * @return bool
+     * @return void
      */
-    public function save(ModelInterface $model): bool
+    public function save(ModelInterface $model): void
     {
         $table = $this->getTable($model::getName());
         $entry = $table->getById($model->getId(), $model::getIdField());
         if (!$entry) {
             $table->addEntry(new TestTableEntry(get_object_vars($model)));
-            return true;
+            return;
         }
         $entry->applyFromModel($model);
-        return true;
     }
 
     /**
