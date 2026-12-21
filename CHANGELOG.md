@@ -3,31 +3,25 @@
 ## [6.0.0]
 
 ### Main breaking changes
-#### save() and delete() throw instead of returning false
-`ModelInterface::save()` and `ModelInterface::delete()` now return the model itself instead of a `bool`.
-Errors are reported with the `ModelException` of the failing driver, which the drivers already threw before.
-`save()` stops at the first driver that fails, as before.
-`delete()` now also stops at the first driver that fails. Before, a driver returning `false` did not stop the following drivers.
-Deleting a model that doesn't exist is no longer an error in any driver (the `TestDriver` returned `false` before).
-Deleting a model without an id throws a `LogicException`.
+#### save() and delete() return the model
+`ModelInterface::save()` and `ModelInterface::delete()` now return the model itself instead of a `bool`, so calls can be chained, e.g. `$model->save()->getId()`.
+Errors are still reported with the `ModelException` of the failing driver, as before.
+The `bool` was `true` in all cases, except when deleting a model that doesn't exist with the `TestDriver`, which returned `false`.
+Deleting a model that doesn't exist is now not an error in any driver, and deleting a model without an id throws a `LogicException`.
+Checks of the return value can be removed:
 ```php
 if (!$model->save()) {
-    // handle error
+    // never happened, errors were thrown as exceptions
 }
 ```
 has to be changed to
 ```php
-try {
-    $model->save();
-} catch (\Aternos\Model\ModelException $e) {
-    // handle error
-}
+$model->save();
 ```
-Since both methods return the model, calls can be chained, e.g. `$model->save()->getId()`.
 
 #### Driver interfaces
 Custom drivers have to change the return type of `SavableInterface::save()` and `DeletableInterface::delete()`
-from `bool` to `void` and throw a `ModelException` on errors instead of returning `false`.
+from `bool` to `void` and report errors only with a `ModelException`.
 
 ### Changed
 - Generated model ids use `Random\Randomizer` with a cryptographically secure engine instead of `rand()`, so they can't be guessed.
