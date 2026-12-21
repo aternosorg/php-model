@@ -1,6 +1,6 @@
 # Changelog
 
-## [6.0.0] (unreleased)
+## [6.0.0]
 
 ### Main breaking changes
 #### save() and delete() throw instead of returning false
@@ -23,10 +23,19 @@ try {
     // handle error
 }
 ```
+Since both methods return the model, calls can be chained, e.g. `$model->save()->getId()`.
 
 #### Driver interfaces
 Custom drivers have to change the return type of `SavableInterface::save()` and `DeletableInterface::delete()`
 from `bool` to `void` and throw a `ModelException` on errors instead of returning `false`.
+
+### Changed
+- Generated model ids use `Random\Randomizer` with a cryptographically secure engine instead of `rand()`, so they can't be guessed.
+- `GenericModel::search()` and `GenericModel::searchCount()` stop at the first driver that answers successfully.
+  Before, every searchable driver was queried and the result of the last successful one was used.
+- The SQL generator no longer changes the operator of a `WhereCondition` with a `null` value.
+  `=` and `!=` are still written as `IS` and `IS NOT` into the query, but the condition itself stays unchanged for other drivers.
+- Tests also run on PHP 8.6.
 
 ## [3.0.0]
 
