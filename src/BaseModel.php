@@ -2,6 +2,8 @@
 
 namespace Aternos\Model;
 
+use Random\Randomizer;
+
 /**
  * Class BaseModel
  *
@@ -110,12 +112,10 @@ abstract class BaseModel implements ModelInterface
     {
         /** @noinspection SpellCheckingInspection */
         $characters = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        $charactersLength = strlen($characters);
+        // uses a cryptographically secure engine by default, so ids can't be guessed
+        $randomizer = new Randomizer();
         do {
-            $id = '';
-            for ($i = 0; $i < static::$idLength; $i++) {
-                $id .= $characters[rand(0, $charactersLength - 1)];
-            }
+            $id = $randomizer->getBytesFromString($characters, static::$idLength);
         } while (static::get($id));
 
         $this->setId($id);
