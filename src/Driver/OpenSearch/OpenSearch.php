@@ -250,10 +250,10 @@ class OpenSearch extends Driver implements CRUDAbleInterface, SearchableInterfac
         }
 
         foreach ($response->hits->hits as $resultDocument) {
-            /** @var ModelInterface $model */
-            $model = new $modelClassName();
-            $model->applyData($this->getModelData($resultDocument, $modelClassName));
-            $result->add($model);
+            $model = $modelClassName::getModelFromData($this->getModelData($resultDocument, $modelClassName));
+            if ($model !== null) {
+                $result->add($model);
+            }
         }
         return $result;
     }
